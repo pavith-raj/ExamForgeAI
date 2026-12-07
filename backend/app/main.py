@@ -1,9 +1,25 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from app.api import auth, subjects, users
+from app.core.security import validate_jwt_secret
 from app.db.session import engine
 
-app = FastAPI(title="ExamForge AI")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    validate_jwt_secret()
+    yield
+
+
+app = FastAPI(title="ExamForge AI", lifespan=lifespan)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(subjects.router)
+
 
 @app.get("/health/live")
 def live() -> dict[str, str]:
