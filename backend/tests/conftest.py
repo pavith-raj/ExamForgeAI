@@ -15,11 +15,18 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.api.deps import get_db  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
+
+_parsed_url = make_url(os.environ["DATABASE_URL"])
+if not (_parsed_url.database or "").endswith("_test"):
+    raise RuntimeError(f"Refusing to run tests against non-test database: {_parsed_url.database}")
+if _parsed_url.host not in ("localhost", "127.0.0.1", "::1", None):
+    raise RuntimeError(f"Refusing to run tests against non-local host: {_parsed_url.host}")
 
 
 @pytest.fixture(scope="session", autouse=True)

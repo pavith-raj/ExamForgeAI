@@ -1,13 +1,29 @@
 import os
 
+from dotenv import load_dotenv
 from sqlalchemy import select
 
 from app.core.security import hash_password
 from app.db.models import AppUser, Department, Institution, Role
 from app.db.session import SessionLocal
 
+_REQUIRED_VARS = (
+    "SEED_INSTITUTION",
+    "SEED_DEPARTMENT",
+    "SEED_ADMIN_EMAIL",
+    "SEED_ADMIN_PASSWORD",
+)
+
 
 def seed() -> None:
+    load_dotenv()
+    missing = [k for k in _REQUIRED_VARS if not os.environ.get(k)]
+    if missing:
+        raise SystemExit(
+            f"Missing required environment variables: {', '.join(missing)}. "
+            "Set them in backend/.env or your shell environment."
+        )
+
     inst_name = os.environ["SEED_INSTITUTION"]
     dept_name = os.environ["SEED_DEPARTMENT"]
     admin_email = os.environ["SEED_ADMIN_EMAIL"]

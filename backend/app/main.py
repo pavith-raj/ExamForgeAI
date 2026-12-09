@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.api import auth, subjects, users
+from app.api import auth, subjects, syllabus, users
 from app.core.security import validate_jwt_secret
 from app.db.session import engine
 
@@ -19,6 +19,7 @@ app = FastAPI(title="ExamForge AI", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(subjects.router)
+app.include_router(syllabus.router)
 
 
 @app.get("/health/live")
