@@ -8,9 +8,10 @@ class ScannedFileError(Exception): ...
 
 def extract_text(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
-        doc = fitz.open(path)
-        text = "\n".join(page.get_text() for page in doc)
-        if len(text.strip()) < 50 * max(len(doc), 1):
+        with fitz.open(path) as doc:
+            text = "\n".join(page.get_text() for page in doc)
+            page_count = max(len(doc), 1)
+        if len(text.strip()) < 50 * page_count:
             raise ScannedFileError("This PDF looks scanned. Scanned files are not supported yet.")
         return text
     d = Document(str(path))

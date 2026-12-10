@@ -18,7 +18,7 @@ Do not invent modules or topics that are not in the text.
 
 @lru_cache(maxsize=1)
 def _get_client() -> Groq:
-    return Groq(api_key=settings.groq_api_key)
+    return Groq(api_key=settings.groq_api_key, timeout=30.0)
 
 
 def extract_structure(text: str) -> SyllabusStructure:
