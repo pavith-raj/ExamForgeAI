@@ -1,9 +1,20 @@
 import uuid
 
-from sqlalchemy import Select, delete, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import AppUser, Chunk, Department, Module, Role, Subject, Syllabus, Topic
+from app.db.models import (
+    AppUser,
+    Chunk,
+    Department,
+    Module,
+    Question,
+    Role,
+    Subject,
+    Syllabus,
+    Topic,
+)
+from app.schemas.search import SearchResultOut
 from app.schemas.syllabus import SyllabusStructure
 
 
@@ -26,6 +37,9 @@ class UserRepository:
     def get(self, user_id: uuid.UUID) -> AppUser | None:
         return self.db.scalars(self._scoped().where(AppUser.id == user_id)).first()
 
+    def list(self) -> list[AppUser]:
+        return list(self.db.scalars(self._scoped().order_by(AppUser.email)).all())
+
     def get_department(self, department_id: uuid.UUID) -> Department | None:
         q = select(Department).where(
             Department.id == department_id,
@@ -35,6 +49,18 @@ class UserRepository:
 
     def email_exists(self, email: str) -> bool:
         return self.db.scalars(select(AppUser.id).where(AppUser.email == email)).first() is not None
+
+    def count_active_admins(self) -> int:
+        q = (
+            select(func.count())
+            .select_from(AppUser)
+            .where(
+                AppUser.institution_id == self.user.institution_id,
+                AppUser.role == Role.ADMIN,
+                AppUser.is_active.is_(True),
+            )
+        )
+        return int(self.db.scalar(q) or 0)
 
     def create(
         self,
@@ -74,6 +100,28 @@ class UserRepository:
         self.db.commit()
         self.db.refresh(target)
         return target
+
+
+class DepartmentRepository:
+    def __init__(self, db: Session, user: AppUser) -> None:
+        self.db = db
+        self.user = user
+
+    def _scoped(self) -> Select[Department]:
+        return select(Department).where(Department.institution_id == self.user.institution_id)
+
+    def list(self) -> list[Department]:
+        return list(self.db.scalars(self._scoped().order_by(Department.name)).all())
+
+    def get_by_name(self, name: str) -> Department | None:
+        return self.db.scalars(self._scoped().where(Department.name == name)).first()
+
+    def create(self, name: str) -> Department:
+        dept = Department(institution_id=self.user.institution_id, name=name)
+        self.db.add(dept)
+        self.db.commit()
+        self.db.refresh(dept)
+        return dept
 
 
 class SubjectRepository:
@@ -133,6 +181,17 @@ class SyllabusRepository:
     def get(self, syllabus_id: uuid.UUID) -> Syllabus | None:
         pair = self.get_with_subject(syllabus_id)
         return pair[0] if pair is not None else None
+
+    def list_for_subject(self, subject_id: uuid.UUID) -> list[Syllabus] | None:
+        subject = self.subjects.get(subject_id)
+        if subject is None:
+            return None
+        q = (
+            select(Syllabus)
+            .where(Syllabus.subject_id == subject.id)
+            .order_by(Syllabus.created_at.desc(), Syllabus.id.desc())
+        )
+        return list(self.db.scalars(q).all())
 
     def get_modules_with_topics(self, syllabus_id: uuid.UUID) -> list[tuple[Module, list[Topic]]]:
         modules = list(
@@ -211,3 +270,145 @@ class SyllabusRepository:
                         description=top_in.description,
                     )
                 )
+
+
+class ChunkRepository:
+    def __init__(self, db: Session, user: AppUser) -> None:
+        self.db = db
+        self.user = user
+        self.subjects = SubjectRepository(db, user)
+
+    def search(
+        self,
+        subject_id: uuid.UUID,
+        query_vector: list[float],
+        k: int,
+    ) -> list[SearchResultOut] | None:
+        subject = self.subjects.get(subject_id)
+        if subject is None:
+            return None
+
+        distance = Chunk.embedding.cosine_distance(query_vector).label("distance")
+        q = (
+            select(
+                Chunk.id,
+                Chunk.topic_id,
+                Topic.title,
+                Module.number,
+                Chunk.text,
+                distance,
+            )
+            .join(Topic, Chunk.topic_id == Topic.id)
+            .join(Module, Topic.module_id == Module.id)
+            .where(
+                Chunk.subject_id == subject.id,
+                Chunk.institution_id == subject.institution_id,
+            )
+            .order_by(distance)
+            .limit(k)
+        )
+        rows = self.db.execute(q).all()
+        return [
+            SearchResultOut(
+                chunk_id=row[0],
+                topic_id=row[1],
+                topic_title=row[2],
+                module_number=row[3],
+                text=row[4],
+                score=round(1.0 - float(row[5]), 3),
+            )
+            for row in rows
+        ]
+
+
+class QuestionRepository:
+    def __init__(self, db: Session, user: AppUser) -> None:
+        self.db = db
+        self.user = user
+        self.subjects = SubjectRepository(db, user)
+
+    def topic_belongs_to_confirmed_subject(
+        self, topic_id: uuid.UUID, subject_id: uuid.UUID
+    ) -> bool:
+        q = (
+            select(Topic.id)
+            .join(Module, Topic.module_id == Module.id)
+            .join(Syllabus, Module.syllabus_id == Syllabus.id)
+            .where(
+                Topic.id == topic_id,
+                Syllabus.subject_id == subject_id,
+                Syllabus.status == "confirmed",
+            )
+        )
+        return self.db.scalars(q).first() is not None
+
+    def get(self, question_id: uuid.UUID) -> Question | None:
+        q = select(Question).where(
+            Question.id == question_id,
+            Question.institution_id == self.user.institution_id,
+        )
+        question = self.db.scalars(q).first()
+        if question is None or self.subjects.get(question.subject_id) is None:
+            return None
+        return question
+
+    def list_for_subject(
+        self,
+        subject_id: uuid.UUID,
+        topic_id: uuid.UUID | None,
+        limit: int,
+        offset: int,
+    ) -> list[Question] | None:
+        subject = self.subjects.get(subject_id)
+        if subject is None:
+            return None
+        q = select(Question).where(
+            Question.subject_id == subject.id,
+            Question.institution_id == subject.institution_id,
+        )
+        if topic_id is not None:
+            q = q.where(Question.topic_id == topic_id)
+        q = q.order_by(Question.created_at.desc(), Question.id.desc()).limit(limit).offset(offset)
+        return list(self.db.scalars(q).all())
+
+    def create(
+        self,
+        subject: Subject,
+        text: str,
+        marks: int,
+        topic_id: uuid.UUID | None,
+        embedding: list[float],
+    ) -> Question:
+        question = Question(
+            institution_id=subject.institution_id,
+            subject_id=subject.id,
+            topic_id=topic_id,
+            text=text,
+            marks=marks,
+            embedding=embedding,
+        )
+        self.db.add(question)
+        self.db.commit()
+        self.db.refresh(question)
+        return question
+
+    def update(
+        self,
+        question: Question,
+        text: str,
+        marks: int,
+        topic_id: uuid.UUID | None,
+        embedding: list[float] | None = None,
+    ) -> Question:
+        question.text = text
+        question.marks = marks
+        question.topic_id = topic_id
+        if embedding is not None:
+            question.embedding = embedding
+        self.db.commit()
+        self.db.refresh(question)
+        return question
+
+    def delete(self, question: Question) -> None:
+        self.db.delete(question)
+        self.db.commit()

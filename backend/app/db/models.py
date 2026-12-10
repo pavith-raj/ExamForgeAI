@@ -1,8 +1,19 @@
 import enum
 import uuid
+from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -57,6 +68,9 @@ class Syllabus(Base):
     filename: Mapped[str] = mapped_column(String)
     storage_path: Mapped[str] = mapped_column(String)
     status: Mapped[str] = mapped_column(String, default="draft")   # draft | confirmed
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 class Module(Base):
     __tablename__ = "module"
@@ -90,3 +104,6 @@ class Question(Base):
     text: Mapped[str] = mapped_column(Text)
     marks: Mapped[int] = mapped_column(Integer)
     embedding: Mapped[list[float]] = mapped_column(Vector(384))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

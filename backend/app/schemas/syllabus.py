@@ -42,6 +42,14 @@ class ModuleOut(BaseModel):
     topics: list[TopicOut]
 
 
+class SyllabusSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    filename: str
+    status: str
+
+
 class SyllabusOut(BaseModel):
     id: uuid.UUID
     subject_id: uuid.UUID

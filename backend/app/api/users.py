@@ -15,6 +15,14 @@ router = APIRouter(prefix="/users", tags=["users"])
 _ADMIN_ONLY = require_roles(Role.ADMIN)
 
 
+@router.get("", response_model=list[UserOut])
+def list_users(
+    admin: Annotated[AppUser, Depends(_ADMIN_ONLY)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[AppUser]:
+    return UserRepository(db, admin).list()
+
+
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(
     body: UserCreate,
@@ -49,6 +57,31 @@ def update_user(
     update_dept = "department_id" in body.model_fields_set
     new_role = body.role if body.role is not None else target.role
     new_dept = body.department_id if update_dept else target.department_id
+    new_is_active = body.is_active if body.is_active is not None else target.is_active
+
+    if target.id == admin.id:
+        if body.is_active is False:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You cannot deactivate your own account",
+            )
+        if body.role is not None and body.role != target.role:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You cannot change your own role",
+            )
+
+    if (
+        target.role == Role.ADMIN
+        and target.is_active
+        and (not new_is_active or new_role != Role.ADMIN)
+        and repo.count_active_admins() <= 1
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot deactivate or demote the last active admin",
+        )
+
     if new_role in (Role.LECTURER, Role.HOD) and new_dept is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

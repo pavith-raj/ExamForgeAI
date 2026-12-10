@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
     storage_dir: str = "storage"
+    cors_origins: str = "http://localhost:3000"
 
 
 settings = Settings()  # type: ignore[call-arg]

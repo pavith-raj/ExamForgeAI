@@ -14,6 +14,7 @@ from app.schemas.syllabus import (
     SyllabusConfirmOut,
     SyllabusOut,
     SyllabusStructure,
+    SyllabusSummaryOut,
     TopicOut,
 )
 from app.services import embeddings
@@ -102,6 +103,18 @@ def upload_syllabus(
     repo = SyllabusRepository(db, user)
     syllabus = repo.create_with_structure(subject, orig_name, str(dest_path), structure)
     return _build_syllabus_out(repo, syllabus)
+
+
+@router.get("/subjects/{subject_id}/syllabus", response_model=list[SyllabusSummaryOut])
+def list_subject_syllabi(
+    subject_id: uuid.UUID,
+    user: Annotated[AppUser, Depends(_SUBJECT_ROLES)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[Syllabus]:
+    items = SyllabusRepository(db, user).list_for_subject(subject_id)
+    if items is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
+    return items
 
 
 @router.get("/syllabus/{syllabus_id}", response_model=SyllabusOut)
