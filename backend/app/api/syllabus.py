@@ -96,9 +96,10 @@ def upload_syllabus(
         raw_text = parse.extract_text(dest_path)
         structure = extract.extract_structure(raw_text)
     except Exception as exc:
-        dest_path.unlink(missing_ok=True)
         msg = str(exc) or "Failed to extract syllabus content"
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=msg) from exc
+    finally:
+        dest_path.unlink(missing_ok=True)
 
     repo = SyllabusRepository(db, user)
     syllabus = repo.create_with_structure(subject, orig_name, str(dest_path), structure)
