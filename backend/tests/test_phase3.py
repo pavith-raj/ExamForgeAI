@@ -205,6 +205,7 @@ def test_upload_edit_confirm_and_double_confirm_409(
         files={"file": ("syllabus.pdf", pdf_bytes, "application/pdf")},
     )
     assert up.status_code == 201
+    assert list(tmp_path.iterdir()) == []
     body = up.json()
     syl_id = body["id"]
     assert body["status"] == "draft"
