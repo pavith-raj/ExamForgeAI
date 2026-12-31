@@ -34,7 +34,7 @@ def login(
         institution_id=str(user.institution_id),
         department_id=str(user.department_id) if user.department_id is not None else None,
     )
-    return TokenOut(access_token=token)
+    return TokenOut(access_token=token, user=UserOut.model_validate(user))
 
 
 @router.get("/me", response_model=UserOut)

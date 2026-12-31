@@ -127,6 +127,10 @@ async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<
   return parsed as T;
 }
 
+export function prewarmBackend(): void {
+  void fetch(`${API_BASE}/health/live`).catch(() => {});
+}
+
 export async function login(email: string, password: string): Promise<TokenOut> {
   const form = new URLSearchParams();
   form.set("username", email);

@@ -3,6 +3,7 @@ export type Role = "LECTURER" | "HOD" | "ADMIN";
 export interface TokenOut {
   access_token: string;
   token_type: string;
+  user: UserOut;
 }
 
 export interface UserOut {
