@@ -3,6 +3,7 @@ export type Role = "LECTURER" | "HOD" | "ADMIN";
 export interface TokenOut {
   access_token: string;
   token_type: string;
+  user: UserOut;
 }
 
 export interface UserOut {
@@ -37,6 +38,11 @@ export interface DepartmentCreate {
   name: string;
 }
 
+export interface AssignedLecturerOut {
+  id: string;
+  email: string;
+}
+
 export interface SubjectOut {
   id: string;
   institution_id: string;
@@ -44,11 +50,17 @@ export interface SubjectOut {
   code: string;
   name: string;
   owner_id: string;
+  assigned_lecturers: AssignedLecturerOut[];
 }
 
 export interface SubjectCreate {
   code: string;
   name: string;
+}
+
+export interface SubjectUpdate {
+  code?: string;
+  name?: string;
 }
 
 export interface SyllabusSummaryOut {

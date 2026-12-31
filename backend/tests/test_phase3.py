@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import hash_password
-from app.db.models import AppUser, Chunk, Department, Institution, Module, Role, Subject, Syllabus
+from app.db.models import (
+    AppUser,
+    Chunk,
+    Department,
+    Institution,
+    Module,
+    Role,
+    Subject,
+    SubjectAssignment,
+    Syllabus,
+)
 from app.schemas.syllabus import ModuleIn, SyllabusStructure, TopicIn
 
 
@@ -74,6 +84,8 @@ def _setup_subject(db: Session) -> tuple[Institution, Department, AppUser, Subje
         owner_id=user.id,
     )
     db.add(subj)
+    db.flush()
+    db.add(SubjectAssignment(subject_id=subj.id, lecturer_id=user.id))
     db.flush()
     return inst, dept, user, subj
 

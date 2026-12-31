@@ -153,6 +153,7 @@ def test_duplicate_email_409_and_duplicate_subject_code_409(
 ) -> None:
     inst, dept = _seed_org(db, "Inst E", "IT")
     _make_user(db, inst, None, "admin@e.edu", "strongpass123", Role.ADMIN)
+    _make_user(db, inst, dept, "hod@e.edu", "strongpass123", Role.HOD)
     _make_user(db, inst, dept, "lec@e.edu", "strongpass123", Role.LECTURER)
 
     admin_tok = _login(client, "admin@e.edu", "strongpass123")
@@ -169,15 +170,128 @@ def test_duplicate_email_409_and_duplicate_subject_code_409(
     assert dup_email.status_code == 409
 
     lec_tok = _login(client, "lec@e.edu", "strongpass123")
-    s1 = client.post(
+    lec_create = client.post(
         "/subjects",
         headers=_auth_header(lec_tok),
+        json={"code": "IT101", "name": "Networking"},
+    )
+    assert lec_create.status_code == 403
+
+    hod_tok = _login(client, "hod@e.edu", "strongpass123")
+    s1 = client.post(
+        "/subjects",
+        headers=_auth_header(hod_tok),
         json={"code": "IT101", "name": "Networking"},
     )
     assert s1.status_code == 201
     s2 = client.post(
         "/subjects",
-        headers=_auth_header(lec_tok),
+        headers=_auth_header(hod_tok),
         json={"code": "IT101", "name": "Networking II"},
     )
     assert s2.status_code == 409
+
+
+def test_hod_subject_crud_and_multiple_assignments(
+    client: TestClient, db: Session
+) -> None:
+    inst, dept = _seed_org(db, "Inst S", "CS")
+    other_dept = Department(institution_id=inst.id, name="Math")
+    db.add(other_dept)
+    db.flush()
+
+    hod = _make_user(db, inst, dept, "hod@s.edu", "strongpass123", Role.HOD)
+    lec = _make_user(db, inst, dept, "lec@s.edu", "strongpass123", Role.LECTURER)
+    other_lec = _make_user(db, inst, other_dept, "olec@s.edu", "strongpass123", Role.LECTURER)
+
+    hod_tok = _login(client, hod.email, "strongpass123")
+    lec_tok = _login(client, lec.email, "strongpass123")
+
+    # HOD creates two subjects
+    r1 = client.post(
+        "/subjects",
+        headers=_auth_header(hod_tok),
+        json={"code": "CS201", "name": "Algorithms"},
+    )
+    r2 = client.post(
+        "/subjects",
+        headers=_auth_header(hod_tok),
+        json={"code": "CS202", "name": "Operating Systems"},
+    )
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    s1_id = r1.json()["id"]
+    s2_id = r2.json()["id"]
+
+    # Lecturer cannot edit, delete, or manage assignments
+    assert (
+        client.patch(
+            f"/subjects/{s1_id}",
+            headers=_auth_header(lec_tok),
+            json={"name": "Blocked"},
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/subjects/{s1_id}", headers=_auth_header(lec_tok)).status_code == 403
+    assert (
+        client.post(
+            f"/subjects/{s1_id}/assignments",
+            headers=_auth_header(lec_tok),
+            json={"lecturer_id": str(lec.id)},
+        ).status_code
+        == 403
+    )
+
+    # Lecturer sees 0 subjects before assignment, 404 on unassigned subject
+    assert client.get("/subjects", headers=_auth_header(lec_tok)).json() == []
+    assert client.get(f"/subjects/{s1_id}", headers=_auth_header(lec_tok)).status_code == 404
+
+    # HOD edits subject
+    upd = client.patch(
+        f"/subjects/{s1_id}",
+        headers=_auth_header(hod_tok),
+        json={"name": "Data Structures & Algorithms"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["name"] == "Data Structures & Algorithms"
+
+    # HOD assigns both subjects to the same lecturer
+    a1 = client.post(
+        f"/subjects/{s1_id}/assignments",
+        headers=_auth_header(hod_tok),
+        json={"lecturer_id": str(lec.id)},
+    )
+    a2 = client.post(
+        f"/subjects/{s2_id}/assignments",
+        headers=_auth_header(hod_tok),
+        json={"lecturer_id": str(lec.id)},
+    )
+    assert a1.status_code == 200
+    assert a2.status_code == 200
+    assert len(a1.json()["assigned_lecturers"]) == 1
+
+    # HOD cannot assign a lecturer from another department
+    cross_dept = client.post(
+        f"/subjects/{s1_id}/assignments",
+        headers=_auth_header(hod_tok),
+        json={"lecturer_id": str(other_lec.id)},
+    )
+    assert cross_dept.status_code == 404
+
+    # Lecturer sees both assigned subjects
+    lec_list = client.get("/subjects", headers=_auth_header(lec_tok))
+    assert lec_list.status_code == 200
+    assert {s["id"] for s in lec_list.json()} == {s1_id, s2_id}
+
+    # HOD removes one assignment
+    rem = client.delete(
+        f"/subjects/{s1_id}/assignments/{lec.id}",
+        headers=_auth_header(hod_tok),
+    )
+    assert rem.status_code == 200
+    assert rem.json()["assigned_lecturers"] == []
+    assert client.get(f"/subjects/{s1_id}", headers=_auth_header(lec_tok)).status_code == 404
+
+    # HOD deletes subject
+    assert client.delete(f"/subjects/{s1_id}", headers=_auth_header(hod_tok)).status_code == 204
+    assert client.get(f"/subjects/{s1_id}", headers=_auth_header(hod_tok)).status_code == 404

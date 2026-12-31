@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Card, FormField, Input, LoadingState } from "@/components/ui";
 import { BRAND_CONFIG } from "@/config/theme";
 import { roleHomePath, useAuth } from "@/contexts/AuthContext";
-import { ApiError } from "@/lib/api";
+import { ApiError, prewarmBackend } from "@/lib/api";
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
@@ -14,6 +14,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    prewarmBackend();
+  }, []);
 
   useEffect(() => {
     if (!loading && user) {

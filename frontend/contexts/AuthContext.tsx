@@ -69,9 +69,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string): Promise<UserOut> => {
     const tokenResp = await apiLogin(email, password);
     setStoredToken(tokenResp.access_token);
-    const me = await getMe();
-    setUser(me);
-    return me;
+    setUser(tokenResp.user);
+    return tokenResp.user;
   }, []);
 
   const logout = useCallback(() => {

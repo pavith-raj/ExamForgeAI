@@ -8,6 +8,22 @@ class SubjectCreate(BaseModel):
     name: str = Field(min_length=1)
 
 
+class SubjectUpdate(BaseModel):
+    code: str | None = Field(default=None, min_length=1)
+    name: str | None = Field(default=None, min_length=1)
+
+
+class AssignedLecturerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+
+
+class SubjectAssignmentIn(BaseModel):
+    lecturer_id: uuid.UUID
+
+
 class SubjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -17,3 +33,4 @@ class SubjectOut(BaseModel):
     code: str
     name: str
     owner_id: uuid.UUID
+    assigned_lecturers: list[AssignedLecturerOut] = []
