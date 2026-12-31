@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     groq_api_key: str
     groq_model: str = "openai/gpt-oss-20b"
+    groq_vision_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
     storage_dir: str = "storage"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { QuestionPaperUpload } from "@/components/QuestionPaperUpload";
 import {
   Alert,
   Badge,
@@ -632,6 +633,14 @@ export function QuestionsTab({ subjectId }: { subjectId: string }) {
           </div>
         )}
       </div>
+
+      <QuestionPaperUpload
+        subjectId={subjectId}
+        topicOptions={topicOptions}
+        topicMap={topicMap}
+        hasConfirmedSyllabus={hasConfirmedSyllabus}
+        onQuestionsAdded={() => void loadPage(0, filterTopicId)}
+      />
     </div>
   );
 }
