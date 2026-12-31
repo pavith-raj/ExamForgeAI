@@ -1,8 +1,12 @@
 import type {
   DepartmentCreate,
   DepartmentOut,
+  PreviousQuestionOut,
   QuestionCreate,
   QuestionOut,
+  QuestionPaperConfirmIn,
+  QuestionPaperConfirmOut,
+  QuestionPaperExtractOut,
   QuestionUpdate,
   SearchResultOut,
   SubjectCreate,
@@ -312,6 +316,50 @@ export function updateQuestion(questionId: string, body: QuestionUpdate): Promis
 
 export function deleteQuestion(questionId: string): Promise<void> {
   return apiFetch<void>(`/questions/${questionId}`, {
+    method: "DELETE",
+  });
+}
+
+export function extractQuestionPaper(
+  subjectId: string,
+  file: File,
+): Promise<QuestionPaperExtractOut> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<QuestionPaperExtractOut>(`/subjects/${subjectId}/question-paper/extract`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function confirmQuestionPaper(
+  subjectId: string,
+  body: QuestionPaperConfirmIn,
+): Promise<QuestionPaperConfirmOut> {
+  return apiFetch<QuestionPaperConfirmOut>(`/subjects/${subjectId}/question-paper/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function listPreviousQuestions(subjectId: string): Promise<PreviousQuestionOut[]> {
+  return apiFetch<PreviousQuestionOut[]>(`/subjects/${subjectId}/previous-questions`);
+}
+
+export function promotePreviousQuestion(
+  pqId: string,
+  body: { text?: string; marks?: number; topic_id: string | null },
+): Promise<QuestionOut> {
+  return apiFetch<QuestionOut>(`/previous-questions/${pqId}/promote`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deletePreviousQuestion(pqId: string): Promise<void> {
+  return apiFetch<void>(`/previous-questions/${pqId}`, {
     method: "DELETE",
   });
 }

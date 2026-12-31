@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -114,6 +115,26 @@ class Question(Base):
     text: Mapped[str] = mapped_column(Text)
     marks: Mapped[int] = mapped_column(Integer)
     embedding: Mapped[list[float]] = mapped_column(Vector(384))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class PreviousQuestion(Base):
+    __tablename__ = "previous_question"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uid)
+    institution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("institution.id"), index=True)
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("subject.id", ondelete="CASCADE"), index=True
+    )
+    source_filename: Mapped[str] = mapped_column(String)
+    question_number: Mapped[str] = mapped_column(String, default="")
+    text: Mapped[str] = mapped_column(Text)
+    marks: Mapped[int] = mapped_column(Integer)
+    suggested_topic_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("topic.id", ondelete="SET NULL")
+    )
+    similarity_score: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

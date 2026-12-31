@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import auth, departments, questions, search, subjects, syllabus, users
+from app.api import auth, departments, question_papers, questions, search, subjects, syllabus, users
 from app.core.config import settings
 from app.core.security import validate_jwt_secret
 from app.db.session import engine
@@ -38,6 +38,7 @@ app.include_router(subjects.router)
 app.include_router(syllabus.router)
 app.include_router(search.router)
 app.include_router(questions.router)
+app.include_router(question_papers.router)
 
 
 @app.get("/health/live")

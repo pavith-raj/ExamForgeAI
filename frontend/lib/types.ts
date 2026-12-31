@@ -141,3 +141,58 @@ export interface QuestionOut {
   marks: number;
   created_at: string;
 }
+
+export type QuestionMatchCategory = "syllabus_matched" | "out_of_syllabus";
+export type QuestionPaperDecision = "approve" | "reference" | "reject";
+
+export interface ExtractedQuestionItem {
+  question_number: string;
+  text: string;
+  marks: number;
+  category: QuestionMatchCategory;
+  suggested_topic_id: string | null;
+  suggested_topic_title: string | null;
+  suggested_module_number: number | null;
+  similarity_score: number | null;
+  is_duplicate: boolean;
+  duplicate_question_id: string | null;
+}
+
+export interface QuestionPaperExtractOut {
+  filename: string;
+  used_ocr: boolean;
+  questions: ExtractedQuestionItem[];
+}
+
+export interface QuestionPaperConfirmItem {
+  question_number: string;
+  text: string;
+  marks: number;
+  decision: QuestionPaperDecision;
+  topic_id: string | null;
+  similarity_score: number | null;
+}
+
+export interface QuestionPaperConfirmIn {
+  source_filename: string;
+  items: QuestionPaperConfirmItem[];
+}
+
+export interface QuestionPaperConfirmOut {
+  approved_created: number;
+  references_saved: number;
+  duplicates_skipped: number;
+  rejected_count: number;
+}
+
+export interface PreviousQuestionOut {
+  id: string;
+  subject_id: string;
+  source_filename: string;
+  question_number: string;
+  text: string;
+  marks: number;
+  suggested_topic_id: string | null;
+  similarity_score: number | null;
+  created_at: string;
+}

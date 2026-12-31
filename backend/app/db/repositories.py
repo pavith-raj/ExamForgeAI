@@ -9,6 +9,7 @@ from app.db.models import (
     Chunk,
     Department,
     Module,
+    PreviousQuestion,
     Question,
     Role,
     Subject,
@@ -183,6 +184,9 @@ class SubjectRepository:
         mod_ids = select(Module.id).where(Module.syllabus_id.in_(syl_ids))
         self.db.execute(delete(Chunk).where(Chunk.subject_id == subject.id))
         self.db.execute(delete(Question).where(Question.subject_id == subject.id))
+        self.db.execute(
+            delete(PreviousQuestion).where(PreviousQuestion.subject_id == subject.id)
+        )
         self.db.execute(delete(Topic).where(Topic.module_id.in_(mod_ids)))
         self.db.execute(delete(Module).where(Module.syllabus_id.in_(syl_ids)))
         self.db.execute(delete(Syllabus).where(Syllabus.subject_id == subject.id))
@@ -511,4 +515,96 @@ class QuestionRepository:
 
     def delete(self, question: Question) -> None:
         self.db.delete(question)
+        self.db.commit()
+
+    def find_duplicate(
+        self,
+        subject_id: uuid.UUID,
+        text: str,
+        embedding: list[float],
+        similarity_threshold: float = 0.92,
+    ) -> uuid.UUID | None:
+        norm = " ".join(text.lower().split())
+        existing_rows = self.db.execute(
+            select(Question.id, Question.text).where(
+                Question.subject_id == subject_id,
+                Question.institution_id == self.user.institution_id,
+            )
+        ).all()
+        for qid, qtext in existing_rows:
+            if " ".join(qtext.lower().split()) == norm:
+                return qid
+
+        distance = Question.embedding.cosine_distance(embedding).label("distance")
+        nearest = self.db.execute(
+            select(Question.id, distance)
+            .where(
+                Question.subject_id == subject_id,
+                Question.institution_id == self.user.institution_id,
+            )
+            .order_by(distance)
+            .limit(1)
+        ).first()
+        if nearest is not None and (1.0 - float(nearest[1])) >= similarity_threshold:
+            return uuid.UUID(str(nearest[0]))
+        return None
+
+
+class PreviousQuestionRepository:
+    def __init__(self, db: Session, user: AppUser) -> None:
+        self.db = db
+        self.user = user
+        self.subjects = SubjectRepository(db, user)
+
+    def list_for_subject(self, subject_id: uuid.UUID) -> builtins.list[PreviousQuestion] | None:
+        subject = self.subjects.get(subject_id)
+        if subject is None:
+            return None
+        q = (
+            select(PreviousQuestion)
+            .where(
+                PreviousQuestion.subject_id == subject.id,
+                PreviousQuestion.institution_id == subject.institution_id,
+            )
+            .order_by(PreviousQuestion.created_at.desc(), PreviousQuestion.id.desc())
+        )
+        return list(self.db.scalars(q).all())
+
+    def get(self, pq_id: uuid.UUID) -> PreviousQuestion | None:
+        q = select(PreviousQuestion).where(
+            PreviousQuestion.id == pq_id,
+            PreviousQuestion.institution_id == self.user.institution_id,
+        )
+        pq = self.db.scalars(q).first()
+        if pq is None or self.subjects.get(pq.subject_id) is None:
+            return None
+        return pq
+
+    def create(
+        self,
+        subject: Subject,
+        source_filename: str,
+        question_number: str,
+        text: str,
+        marks: int,
+        suggested_topic_id: uuid.UUID | None,
+        similarity_score: float | None,
+    ) -> PreviousQuestion:
+        pq = PreviousQuestion(
+            institution_id=subject.institution_id,
+            subject_id=subject.id,
+            source_filename=source_filename,
+            question_number=question_number,
+            text=text,
+            marks=marks,
+            suggested_topic_id=suggested_topic_id,
+            similarity_score=similarity_score,
+        )
+        self.db.add(pq)
+        self.db.commit()
+        self.db.refresh(pq)
+        return pq
+
+    def delete(self, pq: PreviousQuestion) -> None:
+        self.db.delete(pq)
         self.db.commit()
