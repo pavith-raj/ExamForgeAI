@@ -61,6 +61,16 @@ class Subject(Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
 
 
+class SubjectAssignment(Base):
+    __tablename__ = "subject_assignment"
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("subject.id", ondelete="CASCADE"), primary_key=True
+    )
+    lecturer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class Syllabus(Base):
     __tablename__ = "syllabus"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uid)

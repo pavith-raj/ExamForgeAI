@@ -7,6 +7,7 @@ import type {
   SearchResultOut,
   SubjectCreate,
   SubjectOut,
+  SubjectUpdate,
   SyllabusConfirmOut,
   SyllabusOut,
   SyllabusStructure,
@@ -200,6 +201,41 @@ export function createSubject(body: SubjectCreate): Promise<SubjectOut> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+}
+
+export function updateSubject(subjectId: string, body: SubjectUpdate): Promise<SubjectOut> {
+  return apiFetch<SubjectOut>(`/subjects/${subjectId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteSubject(subjectId: string): Promise<void> {
+  return apiFetch<void>(`/subjects/${subjectId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listDepartmentLecturers(): Promise<UserOut[]> {
+  return apiFetch<UserOut[]>("/subjects/lecturers");
+}
+
+export function assignSubjectLecturer(subjectId: string, lecturerId: string): Promise<SubjectOut> {
+  return apiFetch<SubjectOut>(`/subjects/${subjectId}/assignments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lecturer_id: lecturerId }),
+  });
+}
+
+export function unassignSubjectLecturer(
+  subjectId: string,
+  lecturerId: string
+): Promise<SubjectOut> {
+  return apiFetch<SubjectOut>(`/subjects/${subjectId}/assignments/${lecturerId}`, {
+    method: "DELETE",
   });
 }
 

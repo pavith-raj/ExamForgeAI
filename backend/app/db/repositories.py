@@ -1,3 +1,4 @@
+import builtins
 import uuid
 
 from sqlalchemy import Select, delete, func, select
@@ -11,6 +12,7 @@ from app.db.models import (
     Question,
     Role,
     Subject,
+    SubjectAssignment,
     Syllabus,
     Topic,
 )
@@ -130,13 +132,18 @@ class SubjectRepository:
         self.user = user
 
     def _scoped(self) -> Select[Subject]:
-        return select(Subject).where(
+        q = select(Subject).where(
             Subject.institution_id == self.user.institution_id,
             Subject.department_id == self.user.department_id,
         )
+        if self.user.role == Role.LECTURER:
+            q = q.join(SubjectAssignment, SubjectAssignment.subject_id == Subject.id).where(
+                SubjectAssignment.lecturer_id == self.user.id
+            )
+        return q
 
     def list(self) -> list[Subject]:
-        return list(self.db.scalars(self._scoped()).all())
+        return list(self.db.scalars(self._scoped().order_by(Subject.code)).all())
 
     def get(self, subject_id: uuid.UUID) -> Subject | None:
         return self.db.scalars(self._scoped().where(Subject.id == subject_id)).first()
@@ -161,6 +168,99 @@ class SubjectRepository:
         self.db.commit()
         self.db.refresh(subject)
         return subject
+
+    def update(self, subject: Subject, *, code: str | None, name: str | None) -> Subject:
+        if code is not None:
+            subject.code = code
+        if name is not None:
+            subject.name = name
+        self.db.commit()
+        self.db.refresh(subject)
+        return subject
+
+    def delete(self, subject: Subject) -> None:
+        syl_ids = select(Syllabus.id).where(Syllabus.subject_id == subject.id)
+        mod_ids = select(Module.id).where(Module.syllabus_id.in_(syl_ids))
+        self.db.execute(delete(Chunk).where(Chunk.subject_id == subject.id))
+        self.db.execute(delete(Question).where(Question.subject_id == subject.id))
+        self.db.execute(delete(Topic).where(Topic.module_id.in_(mod_ids)))
+        self.db.execute(delete(Module).where(Module.syllabus_id.in_(syl_ids)))
+        self.db.execute(delete(Syllabus).where(Syllabus.subject_id == subject.id))
+        self.db.execute(
+            delete(SubjectAssignment).where(SubjectAssignment.subject_id == subject.id)
+        )
+        self.db.delete(subject)
+        self.db.commit()
+
+    def list_department_lecturers(self) -> builtins.list[AppUser]:
+        q = (
+            select(AppUser)
+            .where(
+                AppUser.institution_id == self.user.institution_id,
+                AppUser.department_id == self.user.department_id,
+                AppUser.role == Role.LECTURER,
+                AppUser.is_active.is_(True),
+            )
+            .order_by(AppUser.email)
+        )
+        return list(self.db.scalars(q).all())
+
+    def get_department_lecturer(self, lecturer_id: uuid.UUID) -> AppUser | None:
+        q = select(AppUser).where(
+            AppUser.id == lecturer_id,
+            AppUser.institution_id == self.user.institution_id,
+            AppUser.department_id == self.user.department_id,
+        )
+        return self.db.scalars(q).first()
+
+    def list_assignments(self, subject_id: uuid.UUID) -> builtins.list[AppUser]:
+        q = (
+            select(AppUser)
+            .join(SubjectAssignment, SubjectAssignment.lecturer_id == AppUser.id)
+            .where(SubjectAssignment.subject_id == subject_id)
+            .order_by(AppUser.email)
+        )
+        return list(self.db.scalars(q).all())
+
+    def list_assignments_map(
+        self, subject_ids: builtins.list[uuid.UUID]
+    ) -> dict[uuid.UUID, builtins.list[AppUser]]:
+        if not subject_ids:
+            return {}
+        q = (
+            select(SubjectAssignment.subject_id, AppUser)
+            .join(AppUser, SubjectAssignment.lecturer_id == AppUser.id)
+            .where(SubjectAssignment.subject_id.in_(subject_ids))
+            .order_by(AppUser.email)
+        )
+        result: dict[uuid.UUID, builtins.list[AppUser]] = {sid: [] for sid in subject_ids}
+        for sid, lecturer in self.db.execute(q).all():
+            result[sid].append(lecturer)
+        return result
+
+    def assign_lecturer(self, subject: Subject, lecturer_id: uuid.UUID) -> None:
+        existing = self.db.scalars(
+            select(SubjectAssignment).where(
+                SubjectAssignment.subject_id == subject.id,
+                SubjectAssignment.lecturer_id == lecturer_id,
+            )
+        ).first()
+        if existing is None:
+            self.db.add(SubjectAssignment(subject_id=subject.id, lecturer_id=lecturer_id))
+            self.db.commit()
+
+    def unassign_lecturer(self, subject: Subject, lecturer_id: uuid.UUID) -> bool:
+        existing = self.db.scalars(
+            select(SubjectAssignment).where(
+                SubjectAssignment.subject_id == subject.id,
+                SubjectAssignment.lecturer_id == lecturer_id,
+            )
+        ).first()
+        if existing is None:
+            return False
+        self.db.delete(existing)
+        self.db.commit()
+        return True
 
 
 class SyllabusRepository:

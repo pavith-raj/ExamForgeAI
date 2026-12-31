@@ -14,6 +14,7 @@ from app.db.models import (
     Question,
     Role,
     Subject,
+    SubjectAssignment,
     Syllabus,
     Topic,
 )
@@ -60,6 +61,8 @@ def _seed_subject_with_topic(
         owner_id=user.id,
     )
     db.add(subj)
+    db.flush()
+    db.add(SubjectAssignment(subject_id=subj.id, lecturer_id=user.id))
     db.flush()
     syl = Syllabus(
         subject_id=subj.id,

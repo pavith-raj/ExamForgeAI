@@ -5,7 +5,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.db.models import AppUser, Department, Institution, Question, Role, Subject, Syllabus
+from app.db.models import (
+    AppUser,
+    Department,
+    Institution,
+    Question,
+    Role,
+    Subject,
+    SubjectAssignment,
+    Syllabus,
+)
 
 
 def _login(client: TestClient, email: str, password: str) -> str:
@@ -138,6 +147,8 @@ def test_subject_syllabi_list_and_question_created_at_order(
         owner_id=lec1.id,
     )
     db.add(subj)
+    db.flush()
+    db.add(SubjectAssignment(subject_id=subj.id, lecturer_id=lec1.id))
     db.flush()
 
     t0 = datetime(2026, 1, 1, tzinfo=UTC)

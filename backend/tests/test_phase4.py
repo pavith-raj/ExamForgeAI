@@ -11,6 +11,7 @@ from app.db.models import (
     Module,
     Role,
     Subject,
+    SubjectAssignment,
     Syllabus,
     Topic,
 )
@@ -62,6 +63,8 @@ def _seed_subject_with_chunks(
         owner_id=user.id,
     )
     db.add(subj)
+    db.flush()
+    db.add(SubjectAssignment(subject_id=subj.id, lecturer_id=user.id))
     db.flush()
 
     if chunks_spec:
